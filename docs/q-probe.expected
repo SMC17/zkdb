@@ -1,0 +1,77 @@
+zkdb q/z 0.1.0  (type \\ to quit)
+q) 42
+q) 1.5
+q) 1b
+q) 1b
+q) `a
+q) `a `b `c
+q) <KC>
+q) 1 2 3
+q) 11 12 13
+q) 5
+q) 2.5
+q) 5 7 9
+q) 1.5 2.5
+q) eval error: error.TypeMismatch
+q) eval error: error.LengthMismatch
+q) 3
+q) 5 -2
+q) eval error: error.UnsupportedVerb
+q) -1 -2 -3
+q) -1.5 -2.5
+q) 6
+q) 2 4 6
+q) eval error: error.TypeMismatch
+q) eval error: error.TypeMismatch
+q) 3.5
+q) eval error: error.TypeMismatch
+q) eval error: error.DivisionByZero
+q) eval error: error.UnsupportedVerb
+q) 3
+q) eval error: error.UnsupportedVerb
+q) 1
+q) 5
+q) 3
+q) 1b
+q) eval error: error.UnsupportedVerb
+q) 1b
+q) eval error: error.UnsupportedVerb
+q) eval error: error.UnsupportedVerb
+q) eval error: error.UnsupportedVerb
+q) 3
+q) 0
+q) 1 2 3 1 2
+q) 
+q) 1
+q) 1 2 3 4 5
+q) eval error: error.UnsupportedVerb
+q) eval error: error.UnsupportedVerb
+q) eval error: error.UnsupportedVerb
+q) eval error: error.UnsupportedVerb
+q) eval error: error.UnsupportedVerb
+q) 2
+q) eval error: error.UnsupportedVerb
+q) 6
+q) 4
+q) eval error: error.TypeMismatch
+q) 2
+q) 1
+q) 3
+q) eval error: error.TypeMismatch
+q) 3
+q) 0
+q) 1.6666666666666667
+q) 1.2909944487358056
+q) eval error: error.TypeMismatch
+q) 10
+q) 3
+q) eval error: error.TypeMismatch
+q) eval error: error.UnknownName
+q) eval error: error.UnknownName
+q) eval error: error.UnknownName
+q) parse error: error.UnexpectedToken
+q) eval error: error.UnsupportedVerb
+q) 0
+q) eval error: error.UnsupportedVerb
+q) eval error: error.UnsupportedVerb
+q) bye
