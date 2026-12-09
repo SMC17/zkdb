@@ -5,7 +5,7 @@
 Pure-Zig columnar time-series database with q/kdb+ semantics. Apache-2.0.
 
 The prototype explores typed columnar vectors, aggregation, asof/window joins
-and selected q-style interfaces in Zig. Compatibility and performance require
+and selected q-style interfaces ([which ones](docs/q-coverage.md)) in Zig. Compatibility and performance require
 their own workload-specific evidence.
 
 ## Status
@@ -188,7 +188,9 @@ zkdb q) count x
 ```
 
 Supports: integer/float/bool/symbol literals, vectors, arithmetic verbs (+,-,*,%),
-assignment (:), function call (f x), sum/avg/count/min/max builtins.
+assignment (:), and the builtins sum/avg/count/min/max applied as `f x`. Most verbs
+work on some types only; [docs/q-coverage.md](docs/q-coverage.md) lists each q verb
+and function as implemented, partial or not yet, with the test that covers it.
 
 ## Build
 
