@@ -47,6 +47,7 @@ test {
     _ = @import("query.zig");
     _ = @import("ipc.zig");
     _ = @import("persist.zig");
+    _ = @import("crash_sim.zig");
     _ = @import("tick.zig");
     _ = @import("wj.zig");
     _ = @import("lex.zig");
