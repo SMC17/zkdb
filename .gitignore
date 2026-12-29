@@ -2,3 +2,4 @@
 zig-out/
 .zig-cache/
 erl_crash.dump
+__pycache__/
