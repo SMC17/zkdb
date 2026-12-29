@@ -1,4 +1,4 @@
-//! bench — latency benchmarks proving the "multiple years" claim wrong.
+//! bench — latency benchmarks for zkdb's own operations.
 
 const std = @import("std");
 const zkdb = @import("zkdb");
