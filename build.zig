@@ -52,6 +52,22 @@ pub fn build(b: *std.Build) void {
     const bench_step = b.step("bench", "Run benchmarks");
     bench_step.dependOn(&b.addRunArtifact(bench).step);
 
+    // zkdb side of the DuckDB asof comparison (see bench/asof_duckdb).
+    const asof_mod = b.createModule(.{
+        .root_source_file = b.path("bench/asof_duckdb/asof_bench.zig"),
+        .target = target,
+        .optimize = .ReleaseFast,
+    });
+    const zkdb_fast = b.createModule(.{
+        .root_source_file = b.path("src/root.zig"),
+        .target = target,
+        .optimize = .ReleaseFast,
+    });
+    asof_mod.addImport("zkdb", zkdb_fast);
+    const asof_exe = b.addExecutable(.{ .name = "asof-bench", .root_module = asof_mod });
+    const asof_step = b.step("asof-bench", "Build the zkdb side of the DuckDB asof comparison");
+    asof_step.dependOn(&b.addInstallArtifact(asof_exe, .{}).step);
+
     // REPL exe
     const repl_mod = b.createModule(.{
         .root_source_file = b.path("src/repl.zig"),
