@@ -4,7 +4,7 @@
 //! the right table where right.time <= left.time (and optionally keyed by
 //! symbol). This is the core kdb+/q primitive for tick data.
 //!
-//! Complexity: O(n log m) — binary search per left row.
+//! Complexity: aj0 is O(n + m); aj is one pass over each side (see below).
 //!
 //! wj (window join): For each left row, aggregate right rows in [t-w, t].
 //!
@@ -43,7 +43,17 @@ pub fn aj0(
 
 const SymTsRow = struct { ts: i64, idx: usize };
 
-/// aj: Keyed asof join by symbol. O(n log m).
+/// aj: Keyed asof join by symbol.
+///
+/// For each left row, the last right row with the same symbol and
+/// right.time <= left.time. Right rows must be time-ascending within each
+/// symbol (globally sorted input satisfies this). Left rows may be in any order.
+///
+/// The work is organised around the left side: group the left rows by symbol,
+/// then read the right table once. Nothing proportional to the right table is
+/// allocated or copied, so a few trades against many quotes costs one scan.
+/// O(n + m) when left rows are already time-ordered within each symbol,
+/// plus a sort of any symbol group that is not.
 pub fn aj(
     allocator: std.mem.Allocator,
     sym_l: []const u32,
@@ -54,43 +64,100 @@ pub fn aj(
     std.debug.assert(sym_l.len == ts_l.len);
     std.debug.assert(sym_r.len == ts_r.len);
 
-    var sym_map = std.AutoHashMap(u32, std.array_list.Managed(SymTsRow)).init(allocator);
-    defer {
-        var it = sym_map.iterator();
-        while (it.next()) |entry| entry.value_ptr.deinit();
-        sym_map.deinit();
-    }
-
-    for (sym_r, 0..) |sym, i| {
-        const entry = try sym_map.getOrPut(sym);
-        if (!entry.found_existing) {
-            entry.value_ptr.* = std.array_list.Managed(SymTsRow).init(allocator);
-        }
-        try entry.value_ptr.append(.{ .ts = ts_r[i], .idx = i });
-    }
-
     const result = try allocator.alloc(usize, sym_l.len);
-    for (sym_l, 0..) |sym, i| {
-        const t = ts_l[i];
-        if (sym_map.get(sym)) |rows| {
-            const items = rows.items;
-            if (items.len == 0 or t < items[0].ts) {
-                result[i] = NO_MATCH;
-            } else {
-                var lo: usize = 0;
-                var hi: usize = items.len;
-                while (lo + 1 < hi) {
-                    const mid = lo + (hi - lo) / 2;
-                    if (items[mid].ts <= t) lo = mid else hi = mid;
-                }
-                result[i] = items[lo].idx;
-            }
-        } else {
-            result[i] = NO_MATCH;
+    errdefer allocator.free(result);
+    if (sym_l.len == 0) return result;
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
+    var groups = try Groups.init(aa, sym_l);
+
+    // Counting sort of the left rows into one run per symbol.
+    const group_of = try aa.alloc(u32, sym_l.len);
+    const start = try aa.alloc(usize, groups.count + 1);
+    @memset(start, 0);
+    for (sym_l, group_of) |sym, *g| {
+        g.* = groups.find(sym);
+        start[g.* + 1] += 1;
+    }
+    for (1..start.len) |g| start[g] += start[g - 1];
+
+    const rows = try aa.alloc(SymTsRow, sym_l.len);
+    const cursor = try aa.alloc(usize, groups.count);
+    @memcpy(cursor, start[0..groups.count]);
+    for (group_of, ts_l, 0..) |g, t, i| {
+        rows[cursor[g]] = .{ .ts = t, .idx = i };
+        cursor[g] += 1;
+    }
+    for (0..groups.count) |g| {
+        const run = rows[start[g]..start[g + 1]];
+        if (!std.sort.isSorted(SymTsRow, run, {}, earlier)) std.sort.pdq(SymTsRow, run, {}, earlier);
+    }
+
+    // hit[k] is the latest right row whose first eligible left row is k.
+    const hit = try aa.alloc(usize, sym_l.len);
+    @memset(hit, NO_MATCH);
+    @memcpy(cursor, start[0..groups.count]);
+    for (sym_r, ts_r, 0..) |sym, t, i| {
+        const g = groups.find(sym);
+        if (g == Groups.none) continue;
+        const end = start[g + 1];
+        var k = cursor[g];
+        // Right times only rise within a symbol, so the cursor never goes back.
+        while (k < end and rows[k].ts < t) k += 1;
+        cursor[g] = k;
+        if (k < end) hit[k] = i;
+    }
+
+    // A left row with no newer quote of its own keeps the previous row's.
+    for (0..groups.count) |g| {
+        var last = NO_MATCH;
+        for (start[g]..start[g + 1]) |k| {
+            if (hit[k] != NO_MATCH) last = hit[k];
+            result[rows[k].idx] = last;
         }
     }
     return result;
 }
+
+fn earlier(_: void, a: SymTsRow, b: SymTsRow) bool {
+    return a.ts < b.ts;
+}
+
+/// Symbol id to dense group number for the symbols present on the left.
+/// Small ids index a table directly; sparse ids fall back to a hash map.
+const Groups = struct {
+    const none: u32 = std.math.maxInt(u32);
+    const table_limit: u32 = 1 << 20;
+
+    table: []u32 = &.{},
+    map: std.AutoHashMapUnmanaged(u32, u32) = .empty,
+    sparse: bool = false,
+    count: u32 = 0,
+
+    fn init(aa: std.mem.Allocator, syms: []const u32) !Groups {
+        var max: u32 = 0;
+        for (syms) |s| max = @max(max, s);
+        var self: Groups = .{ .sparse = max >= table_limit };
+        if (!self.sparse) {
+            self.table = try aa.alloc(u32, @as(usize, max) + 1);
+            @memset(self.table, none);
+        }
+        for (syms) |s| {
+            if (self.find(s) != none) continue;
+            if (self.sparse) try self.map.put(aa, s, self.count) else self.table[s] = self.count;
+            self.count += 1;
+        }
+        return self;
+    }
+
+    inline fn find(self: *const Groups, sym: u32) u32 {
+        if (self.sparse) return self.map.get(sym) orelse none;
+        return if (sym < self.table.len) self.table[sym] else none;
+    }
+};
 
 /// wjCount: Window join — count right rows in [t - window_ns, t] per left row.
 pub fn wjCount(
@@ -193,4 +260,60 @@ test "wjCount window join" {
     defer std.testing.allocator.free(result);
     try std.testing.expectEqual(@as(usize, 2), result[0]);
     try std.testing.expectEqual(@as(usize, 1), result[1]);
+}
+
+/// The obvious O(n * m) answer, used only to check `aj`.
+fn ajReference(sym_l: []const u32, ts_l: []const i64, sym_r: []const u32, ts_r: []const i64, row: usize) usize {
+    var best: usize = NO_MATCH;
+    for (sym_r, ts_r, 0..) |s, t, i| {
+        if (s != sym_l[row] or t > ts_l[row]) continue;
+        if (best == NO_MATCH or t >= ts_r[best]) best = i;
+    }
+    return best;
+}
+
+test "aj matches the reference on random tables" {
+    var prng = std.Random.DefaultPrng.init(0x5ee_d0a5);
+    const rand = prng.random();
+    var sl: [64]u32 = undefined;
+    var tl: [64]i64 = undefined;
+    var sr: [128]u32 = undefined;
+    var tr: [128]i64 = undefined;
+    for (0..4000) |round| {
+        const n = rand.uintAtMost(usize, sl.len);
+        const m = rand.uintAtMost(usize, sr.len);
+        const symbols = rand.intRangeAtMost(u32, 1, 9);
+        // every third round uses ids far apart, to take the hash-map path
+        const spread: u32 = if (round % 3 == 0) 400_000_000 else 1;
+        for (sl[0..n], tl[0..n]) |*s, *t| {
+            s.* = rand.uintLessThan(u32, symbols) * spread;
+            t.* = rand.intRangeAtMost(i64, -5, 60); // unsorted, with ties
+        }
+        if (round % 2 == 0) std.mem.sort(i64, tl[0..n], {}, std.sort.asc(i64));
+        var now: i64 = 0;
+        for (sr[0..m], tr[0..m]) |*s, *t| {
+            s.* = rand.uintLessThan(u32, symbols + 1) * spread; // one symbol may be unused on the left
+            now += rand.intRangeAtMost(i64, 0, 2); // repeated quote times
+            t.* = now;
+        }
+        const got = try aj(std.testing.allocator, sl[0..n], tl[0..n], sr[0..m], tr[0..m]);
+        defer std.testing.allocator.free(got);
+        for (got, 0..) |g, i| try std.testing.expectEqual(ajReference(sl[0..n], tl[0..n], sr[0..m], tr[0..m], i), g);
+    }
+}
+
+test "aj only needs quotes ordered within each symbol" {
+    const got = try aj(std.testing.allocator, &.{ 1, 0 }, &.{ 250, 250 }, &.{ 0, 0, 1, 1 }, &.{ 200, 300, 100, 260 });
+    defer std.testing.allocator.free(got);
+    try std.testing.expectEqualSlices(usize, &.{ 2, 0 }, got);
+}
+
+fn ajAndFree(allocator: std.mem.Allocator, spread: u32) !void {
+    const got = try aj(allocator, &.{ 0, spread }, &.{ 5, 5 }, &.{ 0, spread }, &.{ 1, 2 });
+    allocator.free(got);
+}
+
+test "aj leaks nothing when allocation fails" {
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, ajAndFree, .{@as(u32, 1)});
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, ajAndFree, .{@as(u32, 1 << 30)});
 }
