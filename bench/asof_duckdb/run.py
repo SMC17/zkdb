@@ -93,6 +93,8 @@ def main():
     ap.add_argument("--mode", choices=["keyed", "unkeyed"], default=None, help="run only one query")
     ap.add_argument("--aggregate", action="store_true", help="DuckDB returns totals only, no output table")
     ap.add_argument("--json", default=None, help="write raw timings here")
+    ap.add_argument("--before", default=None, help="an older asof-bench binary, run alongside as zkdb-old")
+    ap.add_argument("--check", action="store_true", help="fail unless zkdb's warm median beats DuckDB in every cell run")
     args = ap.parse_args()
 
     subprocess.run(["zig", "build", "asof-bench"], check=True)
@@ -100,6 +102,8 @@ def main():
     cpus = os.cpu_count()
     print(f"duckdb {duckdb.__version__}, {platform.machine()} {platform.system()}, {cpus} logical CPUs")
     engines = [("zkdb", 1), ("duckdb", 1)] + ([("duckdb", cpus)] if cpus > 1 else [])
+    if args.before:
+        engines.insert(1, ("zkdb-old", 1))
     rows = []
     with tempfile.TemporaryDirectory() as tmp:
         sizes = [tuple(map(int, x.split("x"))) for x in args.sizes.split(",")] if args.sizes else SIZES
@@ -116,12 +120,12 @@ def main():
                 for _ in range(args.processes):
                     for engine, threads in engines:
                         out = os.path.join(tmp, "out.bin")
-                        if engine == "zkdb":
-                            cmd = [exe, tmp, mode, str(args.warm), out]
+                        if engine.startswith("zkdb"):
+                            cmd = [exe if engine == "zkdb" else os.path.abspath(args.before), tmp, mode, str(args.warm), out]
                         else:
                             cmd = [sys.executable, __file__, "--duck-worker", tmp, mode, str(threads), str(args.warm), str(int(args.aggregate)), out]
                         p = subprocess.run(cmd, check=True, capture_output=True, text=True)
-                        t = [int(x) for x in p.stdout.split()] if engine == "zkdb" else json.loads(p.stdout)
+                        t = [int(x) for x in p.stdout.split()] if engine.startswith("zkdb") else json.loads(p.stdout)
                         got = np.fromfile(out, np.int64)
                         if args.aggregate and engine == "duckdb":
                             expect = np.array([(want >= 0).sum(), want[want >= 0].sum()])
@@ -137,9 +141,21 @@ def main():
                                warm_min_ms=min(warm[e]), warm_max_ms=max(warm[e]),
                                unmatched=int((want < 0).sum()), cold_all=cold[e], warm_all=warm[e])
                     rows.append(row)
-                    print(f"{mode:8} {n_left:>9,} x {n_right:>10,}  {e[0]:6} t={e[1]}  cold {row['cold_ms']:9.2f} ms  "
+                    print(f"{mode:8} {n_left:>9,} x {n_right:>10,}  {e[0]:8} t={e[1]}  cold {row['cold_ms']:9.2f} ms  "
                           f"warm {row['warm_ms']:9.2f} ms  [{row['warm_min_ms']:.2f}-{row['warm_max_ms']:.2f}]", flush=True)
     print("All results matched the numpy reference row for row.")
+    if args.check:
+        cells = {(r["mode"], r["left"], r["right"]) for r in rows}
+        lost = []
+        for c in sorted(cells):
+            here = [r for r in rows if (r["mode"], r["left"], r["right"]) == c]
+            ours = next(r["warm_ms"] for r in here if r["engine"] == "zkdb")
+            best = min(r["warm_ms"] for r in here if r["engine"] == "duckdb")
+            if ours >= best:
+                lost.append(f"{c}: zkdb {ours:.2f} ms, DuckDB {best:.2f} ms")
+        if lost:
+            sys.exit("zkdb does not win:\n  " + "\n  ".join(lost))
+        print("zkdb beats DuckDB in every cell run.")
     if args.json:
         with open(args.json, "w") as f:
             json.dump(rows, f, indent=1)

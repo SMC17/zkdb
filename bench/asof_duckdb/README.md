@@ -40,29 +40,47 @@ cold in brackets. 5 processes per cell, 3 for the rows marked `*`.
 
 | Query | Trades x quotes | zkdb, 1 thread | DuckDB, 1 thread | DuckDB, 2 threads |
 |---|---|---|---|---|
-| keyed | 10 x 10M * | 190 (190) | 100 (105) | **52** (54) |
-| keyed | 10k x 10M | **198** (199) | 888 (948) | 493 (513) |
-| keyed | 100k x 1M | **30** (31) | 125 (140) | 69 (82) |
-| keyed | 1M x 1M | **79** (81) | 271 (298) | 135 (153) |
-| keyed | 1M x 10M * | **292** (290) | 1099 (1174) | 597 (634) |
-| unkeyed | 10 x 10M * | **5.8** (8.6) | 838 (838) | 420 (419) |
-| unkeyed | 10k x 10M | **6.1** (10) | 606 (707) | 388 (433) |
-| unkeyed | 100k x 1M | **1.9** (2.1) | 72 (93) | 50 (64) |
-| unkeyed | 1M x 1M | **10** (11) | 168 (193) | 81 (102) |
-| unkeyed | 1M x 10M * | **23** (23) | 833 (944) | 564 (608) |
+| keyed | 10 x 10M | **28** (29) | 99 (101) | 51 (52) |
+| keyed | 10k x 10M | **30** (34) | 879 (938) | 484 (503) |
+| keyed | 100k x 1M | **4.5** (5.0) | 123 (136) | 63 (74) |
+| keyed | 1M x 1M | **34** (37) | 271 (285) | 137 (151) |
+| keyed | 1M x 10M | **67** (76) | 1078 (1169) | 582 (610) |
+| unkeyed | 10 x 10M | **3.4** (6.8) | 841 (842) | 424 (439) |
+| unkeyed | 10k x 10M | **6.7** (10) | 589 (691) | 385 (433) |
+| unkeyed | 100k x 1M | **1.7** (1.9) | 67 (92) | 51 (61) |
+| unkeyed | 1M x 1M | **9.6** (10) | 169 (192) | 80 (102) |
+| unkeyed | 1M x 10M † | **23** (23) | 833 (944) | 564 (608) |
 
-One warm DuckDB run at unkeyed 1M x 10M (2 threads) took 9.0 s. The machine is
-shared and short on memory, so treat it as noise until someone reproduces it.
+3 processes per cell. † From the earlier run of the same day; `aj0` has not
+changed since. On the rerun the operating system killed DuckDB for memory in
+this cell.
 
-## Where zkdb loses
+## The keyed join before and after
 
-- **A few trades against many quotes, keyed.** 10 trades against 10M quotes:
-  DuckDB is about 2x faster on 1 thread and 3.7x on 2. `aj` regroups the whole
-  quote table by symbol on every call and keeps nothing between calls.
+`aj` used to copy and regroup the whole quote table by symbol on every call,
+and lost to DuckDB when a few trades met many quotes. It now groups the trades
+and reads the quote table once. Warm medians in milliseconds, old and new
+binaries run side by side with `run.py --before <old asof-bench>`:
+
+| Trades x quotes | before | after |
+|---|---|---|
+| 10 x 10M | 186 | 28 |
+| 10k x 10M | 197 | 30 |
+| 100k x 1M | 27 | 4.5 |
+| 1M x 1M | 80 | 34 |
+| 1M x 10M | 300 | 67 |
+
+`run.py --check` fails if DuckDB wins any cell that is run.
+
+## Where zkdb still falls short
+
 - **Unsorted input.** `aj0` needs the trades sorted by time and does not check.
   Given `{350, 150}` against `{100, 200, 300}` it returns a later quote for
-  150 instead of the first one. `aj` needs the quotes sorted. DuckDB sorts for
-  you, and part of its time here is work zkdb skips by assuming order.
+  150 instead of the first one. `aj` needs the quotes time-ordered within each
+  symbol and does not check either. DuckDB sorts for you, and part of its time
+  here is work zkdb skips by assuming order.
+- **Repeated small lookups.** `aj` keeps nothing between calls, so every call
+  reads the whole quote table.
 - **Everything around the join.** zkdb has one hard-wired asof function per
   case. DuckDB does this inside SQL, with other join conditions, spilling to
   disk, and more than one thread.

@@ -82,4 +82,9 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(repl);
     const repl_step = b.step("repl", "Run the q REPL");
     repl_step.dependOn(&b.addRunArtifact(repl).step);
+
+    // Speed ratchet (perf/README.md). Needs python3, valgrind and full git history.
+    const perf = b.addSystemCommand(&.{ "python3", "perf/gate.py", "check" });
+    perf.has_side_effects = true;
+    b.step("perf", "Fail if a join is worse than its recorded floor").dependOn(&perf.step);
 }
