@@ -1,0 +1,78 @@
+{
+  "env": {
+    "zig": "0.16.0",
+    "valgrind": "valgrind-3.18.1",
+    "cpu": "x86_64_v3",
+    "libc": "glibc 2.35"
+  },
+  "cases": {
+    "aj_10x1m": {
+      "instructions": {
+        "floor": 16839012,
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      },
+      "alloc_calls": {
+        "floor": 2,
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      },
+      "alloc_bytes": {
+        "floor": 1232,
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      },
+      "wall": {
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      }
+    },
+    "aj_10kx1m": {
+      "instructions": {
+        "floor": 31631630,
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      },
+      "alloc_calls": {
+        "floor": 2,
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      },
+      "alloc_bytes": {
+        "floor": 643640,
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      },
+      "wall": {
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      }
+    },
+    "aj_100kx100k": {
+      "instructions": {
+        "floor": 9997544,
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      },
+      "alloc_calls": {
+        "floor": 2,
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      },
+      "alloc_bytes": {
+        "floor": 6403640,
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      },
+      "wall": {
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      }
+    },
+    "aj_unsorted": {
+      "instructions": {
+        "floor": 37799002,
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      },
+      "alloc_calls": {
+        "floor": 2,
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      },
+      "alloc_bytes": {
+        "floor": 6403640,
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      },
+      "wall": {
+        "src": "3118b8ecb37411ce9787ef1375775732dd25109f"
+      }
+    }
+  }
+}
