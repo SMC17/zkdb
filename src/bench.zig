@@ -72,9 +72,8 @@ pub fn main(init: std.process.Init) !void {
     const t1_ipc = timeNs();
     std.debug.print("IPC serialize 10k KF: {d}ns/iter\n", .{@as(u64, @intCast(t1_ipc - t0_ipc)) / 1000});
 
-    // 1M×10M asof join (compare to DuckDB 1.613s)
-    std.debug.print("\n--- DuckDB parity benchmark ---\n", .{});
-    std.debug.print("DuckDB asof join 1M×10M: 1613ms (real)\n", .{});
+    // 1M×10M asof join on synthetic, pre-sorted timestamps.
+    std.debug.print("\n--- asof join, pre-sorted input ---\n", .{});
     const M10 = 10_000_000;
     const left_1m  = big_i64[0..N];          // 1M rows, ts = i*1000
     const right_10m = try gpa.alloc(i64, M10);
@@ -86,9 +85,6 @@ pub fn main(init: std.process.Init) !void {
     const t1_aj = timeNs();
     gpa.free(result_aj);
     const ms_aj = @as(u64, @intCast(t1_aj - t0_aj)) / 1_000_000;
-    std.debug.print("zkdb  asof join 1M×10M: {d}ms  (speedup vs DuckDB: {d:.1}x)\n", .{
-        ms_aj,
-        @as(f64, 1613.0) / @as(f64, @floatFromInt(@max(1, ms_aj))),
-    });
+    std.debug.print("zkdb  asof join 1M×10M: {d}ms\n", .{ms_aj});
     std.debug.print("=== done ===\n", .{});
 }
