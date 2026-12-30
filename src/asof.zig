@@ -26,7 +26,9 @@ pub fn asofSearch(right_ts: []const i64, t: i64) usize {
     return lo;
 }
 
-/// aj0: Simple asof join (no keying by symbol). O(n) using monotone cursor.
+/// aj0: Simple asof join (no keying by symbol). `right_ts` must be sorted
+/// ascending; `left_ts` may be in any order. Sorted left input is one forward
+/// pass (O(n + m)); each step back in time costs one binary search.
 pub fn aj0(
     allocator: std.mem.Allocator,
     left_ts: []const i64,
@@ -34,8 +36,16 @@ pub fn aj0(
 ) ![]usize {
     const result = try allocator.alloc(usize, left_ts.len);
     var r: usize = 0;
+    var prev: i64 = std.math.minInt(i64);
     for (left_ts, 0..) |t, i| {
-        while (r + 1 < right_ts.len and right_ts[r + 1] <= t) r += 1;
+        if (t < prev) {
+            // The cursor is past this row's time; find its place again.
+            const found = asofSearch(right_ts, t);
+            r = if (found == NO_MATCH) 0 else found;
+        } else {
+            while (r + 1 < right_ts.len and right_ts[r + 1] <= t) r += 1;
+        }
+        prev = t;
         result[i] = if (right_ts.len > 0 and right_ts[0] <= t) r else NO_MATCH;
     }
     return result;
@@ -234,6 +244,17 @@ test "aj0 simple" {
     try std.testing.expectEqual(@as(usize, 1), result[1]);
     try std.testing.expectEqual(@as(usize, 2), result[2]);
     try std.testing.expectEqual(NO_MATCH, result[3]);
+}
+
+test "aj0 unsorted left matches a per-row search" {
+    const right_ts = [_]i64{ 100, 200, 200, 300, 400 };
+    const left_ts = [_]i64{ 350, 150, 50, 500, 200, 200, 99, 100, 301 };
+    const result = try aj0(std.testing.allocator, &left_ts, &right_ts);
+    defer std.testing.allocator.free(result);
+
+    for (left_ts, result) |t, got| {
+        try std.testing.expectEqual(asofSearch(&right_ts, t), got);
+    }
 }
 
 test "aj keyed by symbol" {
