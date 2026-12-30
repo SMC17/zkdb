@@ -9,9 +9,7 @@
 //!
 //! Scalar fallback handles the remainder after SIMD lanes.
 //!
-//! This is the core disproof of the "multiple years" claim: Zig comptime
-//! generates all type-specialized kernels from a single generic; kdb+
-//! hand-codes each in C.
+//! Zig comptime generates the type-specialized kernels from one generic.
 
 const std = @import("std");
 

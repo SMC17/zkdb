@@ -1,22 +1,14 @@
-//! zkdb — Zig-native columnar time-series database with q semantics.
+//! zkdb — a small columnar time-series database in Zig, borrowing ideas from
+//! q/kdb+. A prototype for learning and experiments, covering only part of q.
 //!
-//! Disproves: "kdb+/q is the result of decades of extremely specialized
-//! optimization... replicating performance parity would likely take a
-//! small team of experts multiple years."
+//! What is here:
+//!   - typed column vectors with SIMD aggregation
+//!   - asof and window joins (see asof.zig for the sorted-input rules)
+//!   - q IPC binary framing
+//!   - a tick ring buffer and on-disk columns
+//!   - a small q lexer, parser and evaluator
 //!
-//! What we prove: the *ideas* behind kdb+/q are:
-//!   (1) typed columnar storage — trivial in Zig with []T + arena
-//!   (2) SIMD aggregation — Zig @Vector comptime generics beat hand-coded C
-//!   (3) asof join — O(n log m) binary search, ~20 lines
-//!   (4) q IPC binary framing — documented spec, ~200 lines
-//!   (5) tick ring buffer — circular buffer, ~50 lines
-//!
-//! The closed-source moat is *decades of query-planner tuning*, not the
-//! underlying algorithms. Those are all published, all implementable, and
-//! Zig's comptime gives structural advantages C cannot.
-//!
-//! Experiment: exp-1782861446-371024126 (lane: zkdb-zig)
-//! Hypothesis: all 5 components ship with passing tests in one session.
+//! No performance comparison with kdb+ has been made.
 
 pub const types = @import("types.zig");
 pub const symbol = @import("symbol.zig");
